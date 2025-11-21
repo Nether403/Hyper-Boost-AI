@@ -1,0 +1,5 @@
+{
+  "name": "Hyper Boost AI",
+  "description": "A progressive visual editing tool that amplifies specific characteristics of an image across three levels (2X, 5X, 10X) using Gemini 3 Pro.",
+  "requestFramePermissions": []
+}
