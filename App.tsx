@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { generateStep, fileToBase64, enhancePrompt, generateBoostSuggestions, generateMorphGif } from './services/geminiService';
 import { AspectRatio, GenerationStep, GeneratedImage, StylePreset, IntensityMode } from './types';
 import { ASPECT_RATIO_OPTIONS, STYLE_PRESETS, INTENSITY_MODES } from './constants';
-import { UploadIcon, SparklesIcon, LoaderIcon, ArrowRightIcon, ImageIcon, MagicWandIcon, LightbulbIcon, CompareIcon, GifIcon, SlidersIcon } from './components/Icons';
+import { UploadIcon, SparklesIcon, LoaderIcon, ArrowRightIcon, ImageIcon, MagicWandIcon, LightbulbIcon, CompareIcon, GifIcon, SlidersIcon, DownloadIcon, RefreshCcwIcon, MaximizeIcon, CloseIcon } from './components/Icons';
 import ApiKeyModal from './components/ApiKeyModal';
 import ComparisonModal from './components/ComparisonModal';
 
@@ -14,7 +14,54 @@ interface ResultCardProps {
   waiting?: boolean;
   completed?: boolean;
   isFinal?: boolean;
+  onDownload?: () => void;
+  onUseAsSource?: () => void;
+  onEnlarge?: () => void;
 }
+
+// Component to handle branding images with robust fallback
+const HeaderBranding: React.FC = () => {
+  const [logoError, setLogoError] = useState(false);
+  const [textError, setTextError] = useState(false);
+
+  return (
+    <div className="flex items-center gap-3 select-none">
+      {!logoError ? (
+        <img 
+          src="C4.png" 
+          alt="C4 Logo" 
+          className="w-12 h-12 object-contain drop-shadow-lg hover:scale-105 transition-transform duration-300" 
+          onError={() => setLogoError(true)}
+        />
+      ) : (
+        // Fallback Logo: Orange/Red Gradient Box with C4
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 via-red-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-500/20 text-white font-black text-sm border border-white/10 relative overflow-hidden group">
+          <div className="absolute inset-0 bg-white/20 rotate-45 transform translate-y-full group-hover:translate-y-[-150%] transition-transform duration-700 ease-in-out"></div>
+          C4
+        </div>
+      )}
+
+      {!textError ? (
+        <img 
+          src="C4text.png" 
+          alt="Image C4" 
+          className="h-9 object-contain" 
+          onError={() => setTextError(true)}
+        />
+      ) : (
+        // Fallback Text: Styled Image C4 text
+        <div className="flex flex-col justify-center -space-y-0.5">
+           <div className="text-2xl font-black tracking-tighter text-white leading-none flex items-center">
+             Image<span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-red-500">C4</span>
+           </div>
+           <div className="text-[10px] font-bold text-slate-500 tracking-[0.15em] uppercase ml-0.5">
+             Blow Up Your Concept
+           </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const App: React.FC = () => {
   const [apiKeyReady, setApiKeyReady] = useState(false);
@@ -34,6 +81,7 @@ const App: React.FC = () => {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showComparison, setShowComparison] = useState(false);
   const [isGeneratingGif, setIsGeneratingGif] = useState(false);
+  const [previewImage, setPreviewImage] = useState<string | null>(null); // For lightbox
   
   // State for the generation pipeline
   const [status, setStatus] = useState<GenerationStep>(GenerationStep.IDLE);
@@ -169,31 +217,72 @@ const App: React.FC = () => {
       }
   };
 
+  const handleDownloadImage = (base64Data: string, filename: string) => {
+    const link = document.createElement('a');
+    link.href = base64Data;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleDownloadAll = () => {
+    results.forEach((result, index) => {
+        setTimeout(() => {
+            handleDownloadImage(result.data, `hyper-boost-level-${index + 1}-${Date.now()}.png`);
+        }, index * 500); // Stagger downloads
+    });
+  };
+
+  const handleUseAsSource = async (base64Data: string) => {
+    try {
+        const res = await fetch(base64Data);
+        const blob = await res.blob();
+        const file = new File([blob], "boosted-source.png", { type: "image/png" });
+        
+        setSourceFile(file);
+        setSourcePreview(base64Data);
+        
+        // Reset results for new run
+        setResults([]);
+        setStatus(GenerationStep.IDLE);
+        setError(null);
+        
+        // Scroll to top smoothly
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) {
+        console.error("Failed to reuse image", e);
+        alert("Could not use this image as source.");
+    }
+  };
+
   const isGenerating = status !== GenerationStep.IDLE && status !== GenerationStep.COMPLETED && status !== GenerationStep.ERROR;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-50 selection:bg-purple-500/30 pb-20">
       <ApiKeyModal onKeySelected={() => setApiKeyReady(true)} />
       
+      {/* Lightbox Modal */}
+      {previewImage && (
+          <div className="fixed inset-0 z-[60] bg-slate-950/95 backdrop-blur flex items-center justify-center p-4" onClick={() => setPreviewImage(null)}>
+              <button onClick={() => setPreviewImage(null)} className="absolute top-4 right-4 p-2 bg-slate-800 rounded-full text-white hover:bg-slate-700 transition-colors">
+                  <CloseIcon className="w-6 h-6" />
+              </button>
+              <img src={previewImage} alt="Full preview" className="max-w-full max-h-full object-contain rounded-lg shadow-2xl" onClick={e => e.stopPropagation()} />
+          </div>
+      )}
+
       {showComparison && sourcePreview && results.length > 0 && (
         <ComparisonModal 
             sourceImage={sourcePreview} 
-            resultImage={results[results.length-1].data} 
+            results={results}
             onClose={() => setShowComparison(false)}
-            labelRight={`Boosted (${results[results.length-1].level})`}
         />
       )}
 
       <header className="border-b border-slate-800 bg-slate-950/80 backdrop-blur-md sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-gradient-to-tr from-purple-500 to-pink-500 rounded-lg flex items-center justify-center shadow-lg shadow-purple-900/50">
-               <SparklesIcon className="text-white w-5 h-5" />
-            </div>
-            <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">
-              Hyper Boost AI
-            </h1>
-          </div>
+          <HeaderBranding />
           <div className="flex items-center gap-4">
              {status === GenerationStep.COMPLETED && (
                  <button 
@@ -398,22 +487,32 @@ const App: React.FC = () => {
               </h2>
               
               <div className="flex items-center gap-3">
-                {status === GenerationStep.COMPLETED && (
-                    <button 
-                        onClick={handleDownloadGif}
-                        disabled={isGeneratingGif}
-                        className="flex items-center gap-2 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-purple-400 px-4 py-2 rounded-lg transition-all border border-slate-700 hover:border-purple-500/50"
-                    >
-                        {isGeneratingGif ? <LoaderIcon className="w-4 h-4 animate-spin"/> : <GifIcon className="w-4 h-4" />}
-                        {isGeneratingGif ? "Creating GIF..." : "Export GIF"}
-                    </button>
+                {status === GenerationStep.COMPLETED && results.length === 3 && (
+                    <>
+                        <button 
+                            onClick={handleDownloadAll}
+                            className="flex items-center gap-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 px-3 py-2 rounded-lg transition-all border border-slate-800 hover:border-slate-700"
+                            title="Download all generated images"
+                        >
+                            <DownloadIcon className="w-4 h-4" />
+                            <span className="hidden sm:inline">All</span>
+                        </button>
+                        <button 
+                            onClick={handleDownloadGif}
+                            disabled={isGeneratingGif}
+                            className="flex items-center gap-2 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-purple-400 px-4 py-2 rounded-lg transition-all border border-slate-700 hover:border-purple-500/50"
+                        >
+                            {isGeneratingGif ? <LoaderIcon className="w-4 h-4 animate-spin"/> : <GifIcon className="w-4 h-4" />}
+                            {isGeneratingGif ? "Creating..." : "Export GIF"}
+                        </button>
+                    </>
                 )}
                 
-                {status !== GenerationStep.IDLE && (
+                {status !== GenerationStep.IDLE && status !== GenerationStep.COMPLETED && (
                     <div className="flex items-center gap-2 bg-slate-900 px-3 py-1 rounded-full border border-slate-800">
-                        <span className={`w-1.5 h-1.5 rounded-full ${status === GenerationStep.COMPLETED ? 'bg-green-500' : status === GenerationStep.ERROR ? 'bg-red-500' : 'bg-purple-500 animate-pulse'}`}></span>
+                        <span className={`w-1.5 h-1.5 rounded-full ${status === GenerationStep.ERROR ? 'bg-red-500' : 'bg-purple-500 animate-pulse'}`}></span>
                         <span className="text-[10px] font-mono text-slate-400 uppercase">
-                            {status === GenerationStep.COMPLETED ? 'DONE' : 'PROCESSING'}
+                            PROCESSING
                         </span>
                     </div>
                 )}
@@ -444,6 +543,9 @@ const App: React.FC = () => {
                         waiting={isWaiting}
                         completed={isCompleted}
                         isFinal={index === 2}
+                        onDownload={() => result && handleDownloadImage(result.data, `hyper-boost-level-${index+1}.png`)}
+                        onUseAsSource={() => result && handleUseAsSource(result.data)}
+                        onEnlarge={() => result && setPreviewImage(result.data)}
                     />
                   );
               })}
@@ -463,7 +565,10 @@ const ResultCard: React.FC<ResultCardProps> = ({
   loading, 
   waiting, 
   completed, 
-  isFinal 
+  isFinal,
+  onDownload,
+  onUseAsSource,
+  onEnlarge
 }) => {
   return (
     <div className={`relative flex flex-col h-full rounded-2xl overflow-hidden border transition-all duration-500
@@ -478,11 +583,42 @@ const ResultCard: React.FC<ResultCardProps> = ({
       {/* Content Area */}
       <div className="flex-1 relative w-full h-full bg-slate-950 flex items-center justify-center group">
         {image ? (
-          <img 
-            src={image} 
-            alt={title} 
-            className="w-full h-full object-contain transition-transform duration-700 group-hover:scale-105" 
-          />
+          <>
+            <img 
+              src={image} 
+              alt={title} 
+              className="w-full h-full object-contain transition-transform duration-700 group-hover:scale-105" 
+            />
+            {/* Hover Overlay with Actions */}
+            <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col items-center justify-center gap-4 backdrop-blur-[2px]">
+                {/* Top Right Enlarge */}
+                <button 
+                    onClick={(e) => { e.stopPropagation(); onEnlarge?.(); }}
+                    className="absolute top-3 right-3 p-2 bg-black/50 hover:bg-purple-600 text-white rounded-lg transition-colors"
+                    title="Enlarge"
+                >
+                    <MaximizeIcon className="w-4 h-4" />
+                </button>
+
+                {/* Center Action: Boost Again */}
+                <button 
+                    onClick={(e) => { e.stopPropagation(); onUseAsSource?.(); }}
+                    className="flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-purple-600 text-white rounded-full font-bold text-xs uppercase tracking-wide transition-all transform hover:scale-105 backdrop-blur-sm border border-white/10"
+                >
+                    <RefreshCcwIcon className="w-4 h-4" />
+                    Boost Again
+                </button>
+
+                {/* Bottom Action: Download */}
+                <button 
+                    onClick={(e) => { e.stopPropagation(); onDownload?.(); }}
+                    className="flex items-center gap-2 px-4 py-2 bg-black/50 hover:bg-slate-700 text-slate-200 rounded-full text-xs font-medium transition-colors"
+                >
+                    <DownloadIcon className="w-4 h-4" />
+                    Download
+                </button>
+            </div>
+          </>
         ) : (
           <div className="flex flex-col items-center justify-center text-slate-600 gap-3 p-6 text-center">
             {loading ? (
