@@ -32,9 +32,6 @@ const ApiKeyModal: React.FC<ApiKeyModalProps> = ({ onKeySelected }) => {
   const handleSelectKey = async () => {
     try {
       await (window as any).aistudio.openSelectKey();
-      // Assume success if the dialog closes without error, 
-      // but re-check to be safe or just proceed.
-      // The instructions say "assume the key selection was successful".
       setHasKey(true);
       onKeySelected();
     } catch (e) {
@@ -44,38 +41,43 @@ const ApiKeyModal: React.FC<ApiKeyModalProps> = ({ onKeySelected }) => {
   };
 
   if (hasKey || checking) {
-    // If we have a key or are checking, don't show the modal overlay yet (or return null if checking)
-    if(checking) return <div className="fixed inset-0 bg-slate-950 z-50 flex items-center justify-center text-slate-400">Initializing...</div>;
+    if(checking) return <div className="fixed inset-0 bg-slate-950 z-50 flex items-center justify-center text-slate-400 font-orbitron animate-pulse">INITIALIZING SYSTEM...</div>;
     return null;
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-sm p-4">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 max-w-md w-full shadow-2xl shadow-purple-900/20 text-center">
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-purple-500/10 text-purple-400 mb-6">
-          <KeyIcon />
-        </div>
-        <h2 className="text-2xl font-bold text-white mb-3">API Key Required</h2>
-        <p className="text-slate-400 mb-8 leading-relaxed">
-          To use the <strong>Gemini 3 Pro Image</strong> model for hyper-boosting, you must select a paid GCP project API key.
-        </p>
-        
-        <button
-          onClick={handleSelectKey}
-          className="w-full py-3.5 px-6 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-semibold rounded-xl transition-all duration-200 transform hover:scale-[1.02] shadow-lg shadow-purple-500/25 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 focus:ring-offset-slate-900"
-        >
-          Connect with Google AI
-        </button>
-        
-        <div className="mt-6 text-xs text-slate-500">
-          <a 
-            href="https://ai.google.dev/gemini-api/docs/billing" 
-            target="_blank" 
-            rel="noopener noreferrer"
-            className="hover:text-slate-300 underline decoration-slate-700 hover:decoration-slate-300 transition-colors"
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-4">
+      <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-8 max-w-md w-full shadow-[0_0_50px_rgba(0,0,0,0.5)] text-center relative overflow-hidden">
+        {/* Decorative glow */}
+        <div className="absolute -top-20 -left-20 w-40 h-40 bg-orange-500/20 rounded-full blur-3xl"></div>
+        <div className="absolute -bottom-20 -right-20 w-40 h-40 bg-indigo-500/20 rounded-full blur-3xl"></div>
+
+        <div className="relative z-10">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-white/5 border border-white/10 text-orange-400 mb-6 shadow-inner">
+            <KeyIcon />
+          </div>
+          <h2 className="text-2xl font-bold text-white mb-3 font-orbitron tracking-wide">ACCESS REQUIRED</h2>
+          <p className="text-slate-400 mb-8 leading-relaxed text-sm">
+            Initialize the <span className="text-orange-400 font-semibold">Gemini 3 Pro</span> neural engine. A paid GCP project key is required for high-fidelity rendering.
+          </p>
+          
+          <button
+            onClick={handleSelectKey}
+            className="w-full py-3.5 px-6 bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white font-bold uppercase tracking-wider rounded-xl transition-all duration-200 transform hover:scale-[1.02] shadow-lg shadow-orange-900/50 border border-white/10"
           >
-            Learn more about billing and API keys
-          </a>
+            Connect Neural Link
+          </button>
+          
+          <div className="mt-6 text-xs text-slate-500 font-mono">
+            <a 
+              href="https://ai.google.dev/gemini-api/docs/billing" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="hover:text-orange-400 underline decoration-slate-800 hover:decoration-orange-400 transition-colors"
+            >
+              [ View Billing Documentation ]
+            </a>
+          </div>
         </div>
       </div>
     </div>
