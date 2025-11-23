@@ -1,4 +1,4 @@
-import { GoogleGenAI, Part } from "@google/genai";
+import { GoogleGenAI, Part, Chat } from "@google/genai";
 import { MODEL_NAME } from "../constants";
 import { AspectRatio, IntensityMode, StylePreset } from "../types";
 
@@ -99,6 +99,33 @@ export const generateBoostSuggestions = async (sourceImageBase64: string, mimeTy
   }
 };
 
+export const createAssistantChat = (): Chat => {
+    const ai = getAIClient();
+    return ai.chats.create({
+        model: 'gemini-2.5-flash',
+        config: {
+            systemInstruction: `You are the specialized AI Assistant for "Image C4", a progressive image enhancement tool.
+            
+            APP CONTEXT:
+            - Image C4 takes a source image and boosts a specific concept (e.g., "more scary", "more cyberpunk") across 3 levels (Phase 1, 2, 3).
+            - It uses Gemini 3 Pro for generation.
+            - Features: "Hyper-Focus" (targeting specific areas), "Brainstorm" (generating ideas), "Morph GIF" (animation), "Neural Terminal" (logs).
+            - Levels: Subtle (1.5x-5x), Standard (2x-10x), Absurd (10x-100x).
+            - Styles: Cyberpunk, Ghibli, Realistic, Baroque, Synthwave, Sketch.
+            
+            YOUR ROLE:
+            - Answer questions about how to use the app.
+            - Help users brainstorm prompts if they are stuck.
+            - Explain technical terms (latent vectors, diffusion, etc.) in a cool, sci-fi way.
+            - Be concise, helpful, and friendly but with a slight sci-fi/tech personality.
+            - Format your answers nicely.
+            
+            If asked about billing/keys, refer them to the Google AI Studio billing docs.
+            `
+        }
+    });
+};
+
 // ---------------------------------------------------------
 // Core Generation Logic
 // ---------------------------------------------------------
@@ -113,10 +140,11 @@ export const generateStep = async (
       negativePrompt: string;
       intensityMode: IntensityMode;
       mimeType?: string;
+      focusPoint?: { x: number, y: number } | null;
   }
 ): Promise<string> => {
   const ai = getAIClient();
-  const { style, negativePrompt, intensityMode, mimeType } = options;
+  const { style, negativePrompt, intensityMode, mimeType, focusPoint } = options;
   
   const intensityLabel = intensityMode.steps[stepIndex];
   const intensityDesc = intensityMode.descriptions[stepIndex];
@@ -124,6 +152,15 @@ export const generateStep = async (
   let fullUserPrompt = userPrompt;
   if (style.id !== 'none') {
       fullUserPrompt += `, ${style.promptSuffix}`;
+  }
+
+  let focusInstruction = "";
+  if (focusPoint) {
+    focusInstruction = `
+    CRITICAL FOCUS INSTRUCTION: The user has explicitly targeted a specific area of the image to prioritize for enhancement.
+    Focus Coordinates: Horizontal ${focusPoint.x}%, Vertical ${focusPoint.y}%.
+    Action: Ensure that details, textures, and effects are most prominent and highly detailed in this specific region while maintaining global coherence.
+    `;
   }
 
   let systemInstruction = "";
@@ -134,6 +171,7 @@ export const generateStep = async (
         Goal: Apply a specific level of enhancement to the concept: "${fullUserPrompt}".
         Target Intensity: ${intensityLabel} (${intensityDesc}).
         Constraint: Strictly maintain the subject's identity, appearance, and the original composition.
+        ${focusInstruction}
         ${negativePrompt ? `Avoid: ${negativePrompt}` : ''}
       `;
   } else if (stepIndex === 1) {
@@ -142,6 +180,7 @@ export const generateStep = async (
         Concept: "${fullUserPrompt}".
         Target Intensity: ${intensityLabel} (${intensityDesc}).
         Constraint: Build directly on the visual language of the input. The effect should be significantly stronger than the previous step.
+        ${focusInstruction}
         ${negativePrompt ? `Avoid: ${negativePrompt}` : ''}
       `;
   } else {
@@ -150,6 +189,7 @@ export const generateStep = async (
         Concept: "${fullUserPrompt}".
         Target Intensity: ${intensityLabel} (${intensityDesc}).
         Constraint: Use extreme visual planning. Exaggerate details to match the requested intensity level.
+        ${focusInstruction}
         ${negativePrompt ? `Avoid: ${negativePrompt}` : ''}
       `;
   }

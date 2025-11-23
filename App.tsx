@@ -1,10 +1,12 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { generateStep, fileToBase64, enhancePrompt, generateBoostSuggestions, generateMorphGif } from './services/geminiService';
 import { AspectRatio, GenerationStep, GeneratedImage, StylePreset, IntensityMode } from './types';
 import { ASPECT_RATIO_OPTIONS, STYLE_PRESETS, INTENSITY_MODES } from './constants';
-import { UploadIcon, SparklesIcon, LoaderIcon, ArrowRightIcon, ImageIcon, MagicWandIcon, LightbulbIcon, CompareIcon, GifIcon, SlidersIcon, DownloadIcon, RefreshCcwIcon, MaximizeIcon, CloseIcon } from './components/Icons';
+import { UploadIcon, SparklesIcon, LoaderIcon, ArrowRightIcon, ImageIcon, MagicWandIcon, LightbulbIcon, CompareIcon, GifIcon, SlidersIcon, DownloadIcon, RefreshCcwIcon, MaximizeIcon, CloseIcon, TargetIcon, CrosshairIcon, TerminalIcon, BookIcon } from './components/Icons';
 import ApiKeyModal from './components/ApiKeyModal';
 import ComparisonModal from './components/ComparisonModal';
+import DocsModal from './components/DocsModal';
+import AIAssistant from './components/AIAssistant';
 import DynamicBackground from './components/DynamicBackground';
 
 interface ResultCardProps {
@@ -58,6 +60,49 @@ const HeaderBranding: React.FC = () => {
   );
 };
 
+// --- Neural Terminal Component ---
+const GenerationTerminal: React.FC<{ status: GenerationStep }> = ({ status }) => {
+    const [log, setLog] = useState<string>("INITIALIZING NEURAL NET...");
+    
+    const logs = [
+        "CALIBRATING LATENT VECTORS...",
+        "OPTIMIZING TEXTURE MAPS...",
+        "SYNTHESIZING DETAILS...",
+        "ENHANCING RESOLUTION...",
+        "APPLYING STYLE TRANSFER...",
+        "CHECKING COHERENCE...",
+        "FINALIZING OUTPUT..."
+    ];
+
+    useEffect(() => {
+        if (status === GenerationStep.IDLE || status === GenerationStep.COMPLETED || status === GenerationStep.ERROR) return;
+        
+        let index = 0;
+        const interval = setInterval(() => {
+            setLog(logs[index % logs.length]);
+            index++;
+        }, 800);
+
+        return () => clearInterval(interval);
+    }, [status]);
+
+    return (
+        <div className="flex items-center gap-3 bg-black/40 border border-orange-500/20 px-4 py-2 rounded-lg font-mono text-[10px] text-orange-400 shadow-[0_0_15px_rgba(249,115,22,0.1)] min-w-[240px]">
+             <TerminalIcon className="w-3 h-3 text-orange-500" />
+             <div className="flex flex-col">
+                 <span className="text-[8px] text-slate-500 uppercase tracking-widest">System Log</span>
+                 <span className="typing-effect uppercase">{log}</span>
+             </div>
+             <div className="ml-auto flex gap-1">
+                 <div className="w-1 h-1 bg-orange-500 rounded-full animate-pulse"></div>
+                 <div className="w-1 h-1 bg-orange-500 rounded-full animate-pulse delay-75"></div>
+                 <div className="w-1 h-1 bg-orange-500 rounded-full animate-pulse delay-150"></div>
+             </div>
+        </div>
+    );
+};
+
+
 const App: React.FC = () => {
   const [apiKeyReady, setApiKeyReady] = useState(false);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
@@ -68,11 +113,14 @@ const App: React.FC = () => {
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>(AspectRatio.PORTRAIT_9_16);
   const [selectedStyle, setSelectedStyle] = useState<StylePreset>(STYLE_PRESETS[0]);
   const [intensityMode, setIntensityMode] = useState<IntensityMode>(INTENSITY_MODES[1]);
+  const [focusPoint, setFocusPoint] = useState<{x: number, y: number} | null>(null);
+  const [targetMode, setTargetMode] = useState(false); 
 
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [isBrainstorming, setIsBrainstorming] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showComparison, setShowComparison] = useState(false);
+  const [showDocs, setShowDocs] = useState(false); // Docs state
   const [isGeneratingGif, setIsGeneratingGif] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   
@@ -92,7 +140,26 @@ const App: React.FC = () => {
       setStatus(GenerationStep.IDLE);
       setError(null);
       setSuggestions([]);
+      setFocusPoint(null);
+      setTargetMode(false);
     }
+  };
+
+  const handleImageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!sourcePreview || status !== GenerationStep.IDLE || !targetMode) return;
+      
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+      const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
+      setFocusPoint({ x, y });
+  };
+
+  const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!sourcePreview) {
+          fileInputRef.current?.click();
+      } else if (targetMode && !isGenerating) {
+          handleImageClick(e);
+      }
   };
 
   const handleEnhancePrompt = async () => {
@@ -131,7 +198,7 @@ const App: React.FC = () => {
 
     try {
       const sourceBase64 = await fileToBase64(sourceFile);
-      const commonOptions = { style: selectedStyle, negativePrompt, intensityMode, mimeType: sourceFile.type };
+      const commonOptions = { style: selectedStyle, negativePrompt, intensityMode, mimeType: sourceFile.type, focusPoint };
 
       // Step 1
       const result1Base64 = await generateStep(sourceBase64, prompt, 0, aspectRatio, commonOptions);
@@ -223,6 +290,8 @@ const App: React.FC = () => {
         setResults([]);
         setStatus(GenerationStep.IDLE);
         setError(null);
+        setFocusPoint(null);
+        setTargetMode(false);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
         alert("Could not use this image as source.");
@@ -236,9 +305,9 @@ const App: React.FC = () => {
       <DynamicBackground />
       <ApiKeyModal onKeySelected={() => setApiKeyReady(true)} />
       
-      {/* Lightbox */}
+      {/* Modals & Overlays */}
       {previewImage && (
-          <div className="fixed inset-0 z-[60] bg-black/95 backdrop-blur flex items-center justify-center p-4" onClick={() => setPreviewImage(null)}>
+          <div className="fixed inset-0 z-[150] bg-black/95 backdrop-blur flex items-center justify-center p-4" onClick={() => setPreviewImage(null)}>
               <button onClick={() => setPreviewImage(null)} className="absolute top-4 right-4 p-3 bg-white/10 hover:bg-white/20 rounded-full text-white transition-colors border border-white/10">
                   <CloseIcon className="w-6 h-6" />
               </button>
@@ -254,6 +323,9 @@ const App: React.FC = () => {
         />
       )}
 
+      {showDocs && <DocsModal onClose={() => setShowDocs(false)} />}
+      <AIAssistant />
+
       {/* Header */}
       <header className="border-b border-white/5 bg-black/30 backdrop-blur-xl sticky top-0 z-40 shadow-lg shadow-black/50">
         <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
@@ -268,6 +340,15 @@ const App: React.FC = () => {
                     Analyze
                  </button>
              )}
+             
+             <button
+                onClick={() => setShowDocs(true)}
+                className="flex items-center gap-2 text-xs font-bold font-orbitron text-slate-400 hover:text-orange-400 transition-colors bg-white/5 border border-white/10 hover:border-orange-500/30 px-3 py-2 rounded-lg uppercase tracking-wide"
+             >
+                 <BookIcon className="w-4 h-4" />
+                 <span className="hidden sm:inline">Help / Docs</span>
+             </button>
+
              <div className="text-[10px] font-bold font-orbitron text-orange-500/80 border border-orange-500/20 bg-orange-500/5 px-3 py-1 rounded tracking-wider shadow-[0_0_10px_rgba(249,115,22,0.1)]">
                 GEMINI 3 PRO
              </div>
@@ -290,27 +371,69 @@ const App: React.FC = () => {
               <div className="absolute bottom-0 right-0 w-10 h-10 border-b-2 border-r-2 border-white/20 rounded-br-xl"></div>
               
               <div className="p-5">
-                <h2 className="text-xs font-bold font-orbitron text-slate-400 mb-4 uppercase tracking-widest flex items-center gap-2">
-                  <span className="w-5 h-5 rounded bg-orange-500/20 text-orange-500 flex items-center justify-center text-[10px]">01</span>
-                  Source Data
-                </h2>
+                <div className="flex items-center justify-between mb-4">
+                    <h2 className="text-xs font-bold font-orbitron text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                        <span className="w-5 h-5 rounded bg-orange-500/20 text-orange-500 flex items-center justify-center text-[10px]">01</span>
+                        Source Data
+                    </h2>
+                    {sourcePreview && !isGenerating && (
+                        <button
+                            onClick={() => setTargetMode(!targetMode)}
+                            className={`flex items-center gap-2 text-[9px] font-bold px-3 py-1.5 rounded-lg border transition-all uppercase tracking-wider ${
+                                targetMode 
+                                ? 'bg-orange-500/20 border-orange-500 text-orange-400 shadow-[0_0_10px_rgba(249,115,22,0.2)]' 
+                                : 'bg-white/5 border-white/10 text-slate-500 hover:text-slate-300 hover:bg-white/10'
+                            }`}
+                        >
+                            <TargetIcon className={`w-3 h-3 ${targetMode ? 'animate-pulse' : ''}`} />
+                            <span>{targetMode ? 'Targeting Active' : 'Enable Target'}</span>
+                        </button>
+                    )}
+                </div>
+
                 <div 
-                  onClick={() => fileInputRef.current?.click()}
-                  className={`relative group cursor-pointer rounded-xl border transition-all duration-500 h-64 flex flex-col items-center justify-center overflow-hidden
+                  onClick={handleContainerClick}
+                  className={`relative group rounded-xl border transition-all duration-500 h-64 flex flex-col items-center justify-center overflow-hidden
                     ${sourcePreview 
-                        ? 'border-orange-500/30 bg-black/50 shadow-[0_0_20px_rgba(249,115,22,0.1)]' 
-                        : 'border-white/10 hover:border-orange-500/40 hover:bg-white/5 border-dashed'
+                        ? targetMode 
+                            ? 'border-orange-500/50 cursor-crosshair bg-black/50 shadow-[0_0_20px_rgba(249,115,22,0.1)]' 
+                            : 'border-orange-500/30 cursor-default bg-black/50 shadow-[0_0_20px_rgba(249,115,22,0.1)]' 
+                        : 'border-white/10 hover:border-orange-500/40 hover:bg-white/5 border-dashed cursor-pointer'
                     }
                   `}
                 >
                   {sourcePreview ? (
                     <>
-                      <img src={sourcePreview} alt="Source" className="w-full h-full object-contain z-10 p-2" />
-                      <div className="absolute inset-0 bg-black/80 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-20 backdrop-blur-sm">
-                        <span className="text-xs font-bold font-orbitron text-white bg-orange-600/90 px-6 py-3 rounded-lg border border-orange-400/30 shadow-lg uppercase tracking-wider transform translate-y-4 group-hover:translate-y-0 transition-transform">
-                            Re-Initialize
-                        </span>
-                      </div>
+                      <img src={sourcePreview} alt="Source" className="w-full h-full object-contain z-10 p-2 pointer-events-none select-none" />
+                      
+                      {/* Focus Point Reticle */}
+                      {focusPoint && (
+                          <div 
+                            className="absolute w-10 h-10 -ml-5 -mt-5 text-red-500 z-30 pointer-events-none drop-shadow-[0_0_8px_rgba(220,38,38,0.8)] animate-pulse" 
+                            style={{ left: `${focusPoint.x}%`, top: `${focusPoint.y}%` }}
+                          >
+                              <CrosshairIcon className="w-full h-full" />
+                              <div className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 text-[8px] bg-red-900/80 text-red-100 px-1 rounded border border-red-500/30 whitespace-nowrap">
+                                  {focusPoint.x}, {focusPoint.y}
+                              </div>
+                          </div>
+                      )}
+
+                      {/* Overlay - Only show if NOT generating AND NOT in Target Mode */}
+                      {!isGenerating && !targetMode && (
+                        <div className="absolute inset-0 bg-black/80 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-20 backdrop-blur-sm re-init-btn">
+                            <div className="flex flex-col gap-3">
+                                <button onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }} className="text-xs font-bold font-orbitron text-white bg-orange-600/90 px-6 py-3 rounded-lg border border-orange-400/30 shadow-lg uppercase tracking-wider transform translate-y-4 group-hover:translate-y-0 transition-transform">
+                                    Re-Initialize
+                                </button>
+                                {focusPoint && (
+                                    <button onClick={(e) => { e.stopPropagation(); setFocusPoint(null); }} className="text-[10px] font-bold text-red-400 hover:text-red-300 uppercase tracking-wider">
+                                        Clear Target
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                      )}
                     </>
                   ) : (
                     <div className="text-center p-6 relative z-10">
@@ -459,7 +582,7 @@ const App: React.FC = () => {
                     {isGenerating ? (
                       <>
                         <LoaderIcon className="animate-spin w-5 h-5" />
-                        <span>Processing sequence...</span>
+                        <span>Processing...</span>
                       </>
                     ) : (
                       <>
@@ -475,7 +598,7 @@ const App: React.FC = () => {
 
           {/* --- Right Column: Results --- */}
           <div className="lg:col-span-8 space-y-6">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-2 min-h-[40px]">
               <h2 className="text-xs font-bold font-orbitron text-slate-400 uppercase tracking-widest flex items-center gap-2">
                  <span className="w-5 h-5 rounded bg-orange-500/20 text-orange-500 flex items-center justify-center text-[10px]">03</span>
                  Evolution Sequence
@@ -502,14 +625,7 @@ const App: React.FC = () => {
                     </>
                 )}
                 
-                {status !== GenerationStep.IDLE && status !== GenerationStep.COMPLETED && (
-                    <div className="flex items-center gap-2 bg-white/5 px-4 py-1.5 rounded-full border border-white/10 shadow-[0_0_15px_rgba(168,85,247,0.2)]">
-                        <span className={`w-1.5 h-1.5 rounded-full ${status === GenerationStep.ERROR ? 'bg-red-500' : 'bg-orange-500 animate-pulse'}`}></span>
-                        <span className="text-[10px] font-mono text-orange-200 uppercase tracking-widest">
-                            NEURAL PROCESSING
-                        </span>
-                    </div>
-                )}
+                {isGenerating && <GenerationTerminal status={status} />}
               </div>
             </div>
 
